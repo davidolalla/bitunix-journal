@@ -32,8 +32,12 @@ function usd(v: number) {
 
 /** Barras diarias de comisiones + línea acumulada */
 export function CommissionsChart({ data }: { data: { date: string; usd: number }[] }) {
+  const rows: { date: string; usd: number; label: string; acumulado: number }[] = [];
   let acc = 0;
-  const rows = data.map((d) => ({ ...d, label: fmtDay(d.date), acumulado: (acc += d.usd) }));
+  for (const d of data) {
+    acc += d.usd;
+    rows.push({ ...d, label: fmtDay(d.date), acumulado: acc });
+  }
   return (
     <ResponsiveContainer width="100%" height={260}>
       <ComposedChart data={rows} margin={{ top: 5, right: 10, left: 0, bottom: 0 }}>
