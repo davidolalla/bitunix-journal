@@ -52,14 +52,14 @@ async function digestEqual(a: string, b: string): Promise<boolean> {
   return diff === 0;
 }
 
-async function validSession(cookie: string, password: string): Promise<boolean> {
+async function validSession(cookie: string, username: string): Promise<boolean> {
   const dot = cookie.indexOf(".");
   if (dot < 1) return false;
   const exp = Number(cookie.slice(0, dot));
   if (!Number.isInteger(exp) || exp < Date.now() / 1000) return false;
   const epoch = process.env.SESSION_EPOCH ?? "1";
-  const key = process.env.AUTH_SECRET || password;
-  const expected = await hmacHex(key, `${LABEL}|${epoch}|exp=${exp}`);
+  const key = process.env.AUTH_SECRET || username;
+  const expected = await hmacHex(key, `${LABEL}|${epoch}|${username}|exp=${exp}`);
   return digestEqual(cookie.slice(dot + 1), expected);
 }
 
@@ -104,17 +104,7 @@ export async function middleware(req: NextRequest) {
     }
   }
 
-  const password = process.env.APP_PASSWORD;
-  if (!password) {
-    if (process.env.VERCEL) {
-      // En la nube NUNCA fail-open: sin contraseña configurada, la app no sirve nada.
-      return new NextResponse(
-        "APP_PASSWORD no está configurada. Añádela en las variables de entorno de Vercel.",
-        { status: 503 }
-      );
-    }
-    return NextResponse.next(); // modo local sin contraseña
-  }
+  const username = process.env.NEXT_PUBLIC_USERNAME || "davidolalla";
 
   if (PUBLIC_PATHS.has(pathname)) return NextResponse.next();
 
@@ -131,7 +121,7 @@ export async function middleware(req: NextRequest) {
   }
 
   const cookie = req.cookies.get(SESSION_COOKIE)?.value;
-  if (cookie && (await validSession(cookie, password))) {
+  if (cookie && (await validSession(cookie, username))) {
     return NextResponse.next();
   }
 

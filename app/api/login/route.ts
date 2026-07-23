@@ -24,12 +24,13 @@ async function getThrottle() {
 }
 
 export async function POST(req: Request) {
-  const password = process.env.APP_PASSWORD;
-  if (!password) {
+  const expectedUsername = process.env.NEXT_PUBLIC_USERNAME;
+  const expectedPassword = process.env.LOGIN_PASSWORD;
+  if (!expectedUsername || !expectedPassword) {
     return NextResponse.json({ ok: false, message: "El login no está activado" }, { status: 400 });
   }
 
-  let body: { password?: string };
+  let body: { username?: string; password?: string };
   try {
     body = await req.json();
   } catch {
@@ -47,19 +48,24 @@ export async function POST(req: Request) {
     }
   }
 
-  if (typeof body.password !== "string" || !safeEqual(body.password, password)) {
+  if (
+    typeof body.username !== "string" ||
+    typeof body.password !== "string" ||
+    !safeEqual(body.username, expectedUsername) ||
+    !safeEqual(body.password, expectedPassword)
+  ) {
     await run(`UPDATE login_throttle SET failures = failures + 1, last_fail_ms = ? WHERE id = 1`, [
       Date.now(),
     ]);
     await new Promise((r) => setTimeout(r, 800));
-    return NextResponse.json({ ok: false, message: "Contraseña incorrecta" }, { status: 401 });
+    return NextResponse.json({ ok: false, message: "Usuario o contraseña incorrectos" }, { status: 401 });
   }
 
   await run(`UPDATE login_throttle SET failures = 0 WHERE id = 1`);
 
   const exp = Math.floor(Date.now() / 1000) + SESSION_DAYS * 24 * 60 * 60;
   const res = NextResponse.json({ ok: true });
-  res.cookies.set(SESSION_COOKIE, sessionToken(password, exp), {
+  res.cookies.set(SESSION_COOKIE, sessionToken(expectedUsername, exp), {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
     sameSite: "lax",

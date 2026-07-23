@@ -304,3 +304,17 @@ export async function logSync(ok: boolean, message: string) {
     message,
   ]);
 }
+
+// Capital deposits
+export async function capitalDeposits() {
+  return query<{ id: string; date: string; amount: number; description: string | null }>(
+    `SELECT * FROM capital_deposits ORDER BY date DESC`
+  );
+}
+
+export async function capitalDepositsTotal() {
+  const row = await get<{ total: number }>(
+    `SELECT COALESCE(SUM(amount), 0) as total FROM capital_deposits`
+  );
+  return row?.total ?? 0;
+}

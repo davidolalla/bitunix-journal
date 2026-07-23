@@ -6,20 +6,17 @@ export const SESSION_DAYS = 30;
 const LABEL = "bitunix-journal-session-v1";
 
 // Token de sesión: "<exp>.<hmac>" con exp en segundos unix. La firma cubre la
-// expiración y un "epoch" opcional (env SESSION_EPOCH): cambiar el epoch
-// invalida todas las sesiones sin tocar APP_PASSWORD. El middleware (edge)
-// verifica el mismo esquema con Web Crypto.
-// Clave HMAC: AUTH_SECRET si está definida (recomendado: así una cookie robada
-// no permite fuerza bruta offline de la contraseña); si no, APP_PASSWORD.
-export function sessionKey(password: string): string {
-  return process.env.AUTH_SECRET || password;
+// expiración, username y un "epoch" opcional (env SESSION_EPOCH): cambiar el epoch
+// invalida todas las sesiones. El middleware (edge) verifica el mismo esquema con Web Crypto.
+export function sessionKey(username: string): string {
+  return process.env.AUTH_SECRET || username;
 }
 
-export function sessionToken(password: string, exp: number): string {
+export function sessionToken(username: string, exp: number): string {
   const epoch = process.env.SESSION_EPOCH ?? "1";
   const mac = crypto
-    .createHmac("sha256", sessionKey(password))
-    .update(`${LABEL}|${epoch}|exp=${exp}`)
+    .createHmac("sha256", sessionKey(username))
+    .update(`${LABEL}|${epoch}|${username}|exp=${exp}`)
     .digest("hex");
   return `${exp}.${mac}`;
 }

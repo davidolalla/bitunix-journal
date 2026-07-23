@@ -88,6 +88,14 @@ const SCHEMA = [
     ok INTEGER NOT NULL,
     message TEXT
   )`,
+  // Ingresos de capital manual (depósitos, inyecciones)
+  `CREATE TABLE IF NOT EXISTS capital_deposits (
+    id TEXT PRIMARY KEY,
+    date TEXT NOT NULL,
+    amount REAL NOT NULL,
+    description TEXT
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_capital_deposits_date ON capital_deposits(date)`,
 ];
 
 function ensureSchema(): Promise<void> {
