@@ -104,7 +104,7 @@ export async function middleware(req: NextRequest) {
     }
   }
 
-  const username = process.env.NEXT_PUBLIC_USERNAME || "davidolalla";
+  const username = process.env.NEXT_PUBLIC_USERNAME ?? "";
 
   if (PUBLIC_PATHS.has(pathname)) return NextResponse.next();
 
