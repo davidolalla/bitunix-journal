@@ -52,7 +52,7 @@ export default function LoginPage() {
           placeholder="Contraseña"
           autoFocus
           autoComplete="current-password"
-          className="w-full rounded-lg border border-borderc bg-surface-2 p-2.5 text-sm outline-none focus:border-accent"
+          className="w-full rounded-lg border border-borderc bg-surface-2 p-3 text-base outline-none focus:border-accent"
         />
         {error && <p className="text-sm text-loss">{error}</p>}
         <button

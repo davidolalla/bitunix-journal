@@ -32,6 +32,9 @@ export default function NoteForm({ tradeId, count }: { tradeId: string; count: n
         body: JSON.stringify({ trade_id: tradeId, content, tags: tags.trim() || null }),
       });
       if (!res.ok) {
+        if (res.status === 401) {
+          throw new Error("Sesión caducada: recarga la página y vuelve a entrar.");
+        }
         const data = await res.json().catch(() => null);
         throw new Error(data?.message ?? `Error ${res.status}`);
       }
@@ -60,14 +63,15 @@ export default function NoteForm({ tradeId, count }: { tradeId: string; count: n
 
       {open && (
         <div
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60"
+          className="fixed inset-0 z-50 flex items-start sm:items-center justify-center bg-black/60 pt-[8vh] sm:pt-0 px-3"
           onClick={() => setOpen(false)}
         >
+          {/* En móvil arriba (el teclado de iOS taparía un bottom sheet) */}
           <div
             role="dialog"
             aria-modal="true"
             aria-label="Nota del trade"
-            className="w-full max-w-md rounded-t-2xl sm:rounded-xl border border-borderc bg-surface p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:pb-5 text-left max-h-[85vh] overflow-y-auto"
+            className="w-full max-w-md rounded-xl border border-borderc bg-surface p-5 text-left max-h-[80vh] overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between mb-3">
@@ -86,13 +90,13 @@ export default function NoteForm({ tradeId, count }: { tradeId: string; count: n
               onChange={(e) => setContent(e.target.value)}
               rows={4}
               placeholder="¿Qué hiciste bien? ¿Qué mejorarías? Setup, emociones, contexto…"
-              className="w-full rounded-lg border border-borderc bg-surface-2 p-3 text-sm outline-none focus:border-accent"
+              className="w-full rounded-lg border border-borderc bg-surface-2 p-3 text-base md:text-sm outline-none focus:border-accent"
             />
             <input
               value={tags}
               onChange={(e) => setTags(e.target.value)}
               placeholder="Etiquetas (ej: breakout, fomo, buena-gestión)"
-              className="mt-2 w-full rounded-lg border border-borderc bg-surface-2 p-2.5 text-sm outline-none focus:border-accent"
+              className="mt-2 w-full rounded-lg border border-borderc bg-surface-2 p-2.5 text-base md:text-sm outline-none focus:border-accent"
             />
             {error && <p className="mt-2 text-sm text-loss">{error}</p>}
             <button

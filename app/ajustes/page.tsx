@@ -10,14 +10,39 @@ type Status = {
   lastSync: { ts: number; ok: number; message: string | null } | null;
 };
 
+type Msg = { text: string; error: boolean } | null;
+
+/** Acepta formatos españoles: "1500", "1.500", "1500,50", "1.500,50" */
+function parseSpanishNumber(input: string): number | null {
+  const s = input.trim().replace(/\s/g, "");
+  if (!s) return null;
+  if (!/^\d{1,3}(\.\d{3})*(,\d{1,2})?$|^\d+([.,]\d{1,2})?$/.test(s)) return NaN;
+  const hasBoth = s.includes(".") && s.includes(",");
+  const normalized = hasBoth
+    ? s.replace(/\./g, "").replace(",", ".")
+    : s.includes(",")
+    ? s.replace(",", ".")
+    : /^\d{1,3}(\.\d{3})+$/.test(s)
+    ? s.replace(/\./g, "") // "1.500" = miles
+    : s;
+  const n = Number(normalized);
+  return Number.isFinite(n) ? n : NaN;
+}
+
+async function readMessage(res: Response): Promise<string> {
+  if (res.status === 401) return "Sesión caducada: recarga la página y vuelve a entrar.";
+  const data = await res.json().catch(() => null);
+  return data?.message ?? `Error ${res.status}`;
+}
+
 export default function AjustesPage() {
   const [status, setStatus] = useState<Status | null>(null);
   const [loadError, setLoadError] = useState(false);
   const [apiKey, setApiKey] = useState("");
   const [apiSecret, setApiSecret] = useState("");
   const [goal, setGoal] = useState("");
-  const [msg, setMsg] = useState<string | null>(null);
-  const [goalMsg, setGoalMsg] = useState<string | null>(null);
+  const [msg, setMsg] = useState<Msg>(null);
+  const [goalMsg, setGoalMsg] = useState<Msg>(null);
   const [saving, setSaving] = useState(false);
 
   function loadStatus() {
@@ -29,7 +54,7 @@ export default function AjustesPage() {
       .then((s: Status) => {
         setStatus(s);
         setLoadError(false);
-        if (s.monthlyGoal) setGoal(String(s.monthlyGoal));
+        if (s.monthlyGoal) setGoal(String(s.monthlyGoal).replace(".", ","));
       })
       .catch(() => setLoadError(true));
   }
@@ -45,14 +70,13 @@ export default function AjustesPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ apiKey, apiSecret }),
       });
-      const data = await res.json().catch(() => null);
-      if (!res.ok) throw new Error(data?.message ?? `Error ${res.status}`);
-      setMsg("Claves guardadas. Ya puedes sincronizar desde el Dashboard.");
+      if (!res.ok) throw new Error(await readMessage(res));
+      setMsg({ text: "Claves guardadas. Ya puedes sincronizar desde el Resumen.", error: false });
       setApiKey("");
       setApiSecret("");
       loadStatus();
     } catch (e) {
-      setMsg(e instanceof Error ? e.message : "Error de red al guardar");
+      setMsg({ text: e instanceof Error ? e.message : "Error de red al guardar", error: true });
     } finally {
       setSaving(false);
     }
@@ -60,36 +84,45 @@ export default function AjustesPage() {
 
   async function saveGoal() {
     setGoalMsg(null);
+    const parsed = goal.trim() ? parseSpanishNumber(goal) : null;
+    if (parsed !== null && (Number.isNaN(parsed) || parsed <= 0)) {
+      setGoalMsg({ text: "Formato no válido. Ejemplos: 1500 · 1.500 · 1500,50", error: true });
+      return;
+    }
     try {
       const res = await fetch("/api/settings", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ monthlyGoal: goal.trim() ? Number(goal) : null }),
+        body: JSON.stringify({ monthlyGoal: parsed }),
       });
-      if (!res.ok) throw new Error(`Error ${res.status}`);
-      setGoalMsg("Objetivo guardado.");
+      if (!res.ok) throw new Error(await readMessage(res));
+      setGoalMsg({
+        text: parsed === null ? "Objetivo desactivado." : `Objetivo guardado: ${parsed.toLocaleString("es-ES")} $/mes.`,
+        error: false,
+      });
       loadStatus();
     } catch (e) {
-      setGoalMsg(e instanceof Error ? e.message : "Error de red al guardar");
+      setGoalMsg({ text: e instanceof Error ? e.message : "Error de red al guardar", error: true });
     }
   }
 
   return (
-    <div className="space-y-6 max-w-2xl">
+    <div className="space-y-5 md:space-y-6 max-w-2xl">
       <div>
         <h1 className="text-2xl font-bold">Ajustes</h1>
         <p className="text-sm text-muted">Conexión con la API de Bitunix</p>
       </div>
 
-      <section className="rounded-xl border border-borderc bg-surface p-5 space-y-4">
+      <section className="rounded-xl border border-borderc bg-surface p-4 md:p-5 space-y-4">
         <div className="flex items-center gap-2 text-sm">
-          <KeyRound size={16} className="text-accent" />
+          <KeyRound size={16} className="text-accent shrink-0" />
           {loadError ? (
             <span className="text-loss">
               No se pudo cargar el estado.{" "}
               <button onClick={loadStatus} className="underline">
                 Reintentar
-              </button>
+              </button>{" "}
+              (si acabas de volver, recarga la página para iniciar sesión)
             </span>
           ) : status === null ? (
             <span className="text-muted">Cargando…</span>
@@ -108,7 +141,7 @@ export default function AjustesPage() {
             onChange={(e) => setApiKey(e.target.value)}
             placeholder="API Key"
             autoComplete="off"
-            className="w-full rounded-lg border border-borderc bg-surface-2 p-2.5 text-sm font-mono outline-none focus:border-accent"
+            className="w-full rounded-lg border border-borderc bg-surface-2 p-3 text-base md:text-sm font-mono outline-none focus:border-accent"
           />
           <input
             value={apiSecret}
@@ -116,20 +149,22 @@ export default function AjustesPage() {
             placeholder="API Secret"
             type="password"
             autoComplete="off"
-            className="w-full rounded-lg border border-borderc bg-surface-2 p-2.5 text-sm font-mono outline-none focus:border-accent"
+            className="w-full rounded-lg border border-borderc bg-surface-2 p-3 text-base md:text-sm font-mono outline-none focus:border-accent"
           />
           <button
             onClick={saveKeys}
             disabled={saving || !apiKey.trim() || !apiSecret.trim()}
-            className="rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-black hover:bg-accent-dim transition-colors disabled:opacity-50"
+            className="rounded-lg bg-accent px-4 py-2.5 text-sm font-semibold text-black hover:bg-accent-dim transition-colors disabled:opacity-50"
           >
             {saving ? "Guardando…" : "Guardar claves"}
           </button>
-          {msg && <p className="text-sm text-muted">{msg}</p>}
+          {msg && (
+            <p className={`text-sm ${msg.error ? "text-loss" : "text-win"}`}>{msg.text}</p>
+          )}
         </div>
       </section>
 
-      <section className="rounded-xl border border-borderc bg-surface p-5 space-y-3">
+      <section className="rounded-xl border border-borderc bg-surface p-4 md:p-5 space-y-3">
         <div className="flex items-center gap-2 font-semibold text-sm">
           <Target size={16} className="text-accent" /> Objetivo mensual de comisiones
         </div>
@@ -137,25 +172,27 @@ export default function AjustesPage() {
           Si fijas un objetivo (en USD), la página de Comisiones te mostrará el progreso del mes y
           el ritmo proyectado. Déjalo vacío para desactivarlo.
         </p>
-        <div className="flex gap-2">
+        <div className="flex gap-2 flex-wrap">
           <input
             value={goal}
             onChange={(e) => setGoal(e.target.value)}
-            placeholder="Ej: 1500"
+            placeholder="Ej: 1500 o 1.500,50"
             inputMode="decimal"
-            className="w-40 rounded-lg border border-borderc bg-surface-2 p-2.5 text-sm outline-none focus:border-accent"
+            className="w-44 rounded-lg border border-borderc bg-surface-2 p-3 text-base md:text-sm outline-none focus:border-accent"
           />
           <button
             onClick={saveGoal}
-            className="rounded-lg bg-surface-2 border border-borderc px-4 py-2 text-sm font-semibold hover:border-accent transition-colors"
+            className="rounded-lg bg-surface-2 border border-borderc px-4 py-2.5 text-sm font-semibold hover:border-accent transition-colors"
           >
             Guardar objetivo
           </button>
         </div>
-        {goalMsg && <p className="text-sm text-muted">{goalMsg}</p>}
+        {goalMsg && (
+          <p className={`text-sm ${goalMsg.error ? "text-loss" : "text-win"}`}>{goalMsg.text}</p>
+        )}
       </section>
 
-      <section className="rounded-xl border border-borderc bg-surface p-5 text-sm space-y-2">
+      <section className="rounded-xl border border-borderc bg-surface p-4 md:p-5 text-sm space-y-2">
         <div className="flex items-center gap-2 font-semibold">
           <ShieldCheck size={16} className="text-accent" /> Cómo crear la clave API en Bitunix
         </div>
@@ -166,11 +203,12 @@ export default function AjustesPage() {
             opera ni retira.
           </li>
           <li>La lista blanca de IPs es opcional; puedes dejarla vacía.</li>
-          <li>Pega aquí la API Key y el Secret. Se guardan únicamente en tu ordenador (SQLite local en <span className="font-mono">data/journal.db</span>).</li>
+          <li>Pega aquí la API Key y el Secret.</li>
         </ol>
         <p className="text-muted pt-1">
           Al sincronizar se descargan: equity de futuros, balances spot, historial de posiciones
-          cerradas y los abonos de comisiones de referidos (tipo <span className="font-mono">REFERRAL_COMMISSION</span>).
+          cerradas y los abonos de comisiones de referidos (tipo{" "}
+          <span className="font-mono">REFERRAL_COMMISSION</span>).
         </p>
       </section>
     </div>

@@ -66,7 +66,7 @@ export function Segmented<K extends string>({
   onChange: (k: K) => void;
 }) {
   return (
-    <div className="flex rounded-lg bg-surface-2 p-0.5 text-xs">
+    <div className="inline-flex rounded-lg bg-surface-2 p-0.5 text-xs">
       {options.map((o) => (
         <button
           key={o.key}

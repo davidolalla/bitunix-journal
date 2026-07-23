@@ -27,16 +27,34 @@ export async function POST(req: Request) {
 
   const wantsKeys = body.apiKey !== undefined || body.apiSecret !== undefined;
   if (wantsKeys) {
-    if (!body.apiKey?.trim() || !body.apiSecret?.trim()) {
+    const apiKey = body.apiKey?.trim() ?? "";
+    const apiSecret = body.apiSecret?.trim() ?? "";
+    if (!apiKey || !apiSecret) {
       return NextResponse.json({ ok: false, message: "Faltan la clave o el secreto" }, { status: 400 });
     }
-    await setSetting("api_key", body.apiKey.trim());
-    await setSetting("api_secret", body.apiSecret.trim());
+    if (/\s/.test(apiKey) || /\s/.test(apiSecret)) {
+      return NextResponse.json(
+        { ok: false, message: "La clave o el secreto contienen espacios o saltos de línea. Cópialos de nuevo." },
+        { status: 400 }
+      );
+    }
+    await setSetting("api_key", apiKey);
+    await setSetting("api_secret", apiSecret);
   }
 
   if (body.monthlyGoal !== undefined) {
-    const goal = Number(body.monthlyGoal);
-    await setSetting("monthly_goal", Number.isFinite(goal) && goal > 0 ? String(goal) : "");
+    if (body.monthlyGoal === null) {
+      await setSetting("monthly_goal", "");
+    } else {
+      const goal = Number(body.monthlyGoal);
+      if (!Number.isFinite(goal) || goal <= 0) {
+        return NextResponse.json(
+          { ok: false, message: "El objetivo debe ser un número mayor que 0" },
+          { status: 400 }
+        );
+      }
+      await setSetting("monthly_goal", String(goal));
+    }
   }
 
   return NextResponse.json({ ok: true });

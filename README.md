@@ -22,7 +22,22 @@ npm run lan        # producción accesible desde el móvil/iPad → http://192.1
 
 Sincroniza una vez al día (o cuando quieras): cada sync guarda el snapshot del día y añade solo lo nuevo.
 
-## Usarlo desde iPhone / iPad
+## Desplegar en la nube (Vercel + Turso)
+
+Para acceder desde cualquier sitio con el Mac apagado:
+
+1. Crea un repo privado `bitunix-journal` en GitHub y haz push (o pídeselo a Claude).
+2. Crea una base gratuita en [Turso](https://turso.tech) (login con GitHub) y copia la URL (`libsql://...`) y el token.
+3. En [Vercel](https://vercel.com): Add New → Project → importa el repo. En **Environment Variables** añade:
+   - `APP_PASSWORD` — contraseña de acceso (larga y aleatoria: `openssl rand -base64 24`)
+   - `CRON_SECRET` — otra cadena aleatoria (autoriza la sincronización diaria automática de las 08:05)
+   - `TURSO_DATABASE_URL` y `TURSO_AUTH_TOKEN` — los de Turso
+4. Deploy. Entra en la URL, pon la contraseña, pega tus claves API en Ajustes y sincroniza.
+5. En el iPhone: Safari → tu URL → Añadir a pantalla de inicio.
+
+La contraseña protege toda la app; las sesiones caducan a los 30 días y hay bloqueo progresivo anti fuerza bruta. Cambiar `SESSION_EPOCH` (opcional) cierra todas las sesiones abiertas.
+
+## Usarlo desde iPhone / iPad (modo local)
 
 1. Con `npm run lan` corriendo en el Mac, abre **Safari** en el móvil (misma WiFi) → `http://192.168.1.13:3400`.
 2. Botón compartir → **Añadir a pantalla de inicio**. Se instala como app privada a pantalla completa, con su icono.

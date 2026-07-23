@@ -24,7 +24,9 @@ export default function StatCard({
       <div className="text-[11px] md:text-xs text-muted uppercase tracking-wide">{label}</div>
       <div
         className={`mt-1 font-bold tabular-nums whitespace-nowrap leading-tight ${toneClass} ${
-          big ? "text-2xl md:text-3xl" : "text-lg md:text-2xl"
+          big
+            ? "text-[clamp(1.25rem,6vw,1.5rem)] md:text-3xl"
+            : "text-[clamp(0.95rem,4.6vw,1.125rem)] md:text-2xl"
         }`}
       >
         {value}

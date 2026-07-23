@@ -58,7 +58,8 @@ async function validSession(cookie: string, password: string): Promise<boolean> 
   const exp = Number(cookie.slice(0, dot));
   if (!Number.isInteger(exp) || exp < Date.now() / 1000) return false;
   const epoch = process.env.SESSION_EPOCH ?? "1";
-  const expected = await hmacHex(password, `${LABEL}|${epoch}|exp=${exp}`);
+  const key = process.env.AUTH_SECRET || password;
+  const expected = await hmacHex(key, `${LABEL}|${epoch}|exp=${exp}`);
   return digestEqual(cookie.slice(dot + 1), expected);
 }
 
@@ -88,17 +89,44 @@ export async function middleware(req: NextRequest) {
     if (site && site !== "same-origin" && site !== "none") {
       return new NextResponse("Origen no permitido", { status: 403 });
     }
+    if (!site) {
+      // Navegadores antiguos sin Sec-Fetch-Site: cae al Referer
+      const referer = req.headers.get("referer");
+      if (referer) {
+        try {
+          if (new URL(referer).host !== req.headers.get("host")) {
+            return new NextResponse("Origen no permitido", { status: 403 });
+          }
+        } catch {
+          return new NextResponse("Origen no permitido", { status: 403 });
+        }
+      }
+    }
   }
 
   const password = process.env.APP_PASSWORD;
-  if (!password) return NextResponse.next(); // modo local sin contraseña
+  if (!password) {
+    if (process.env.VERCEL) {
+      // En la nube NUNCA fail-open: sin contraseña configurada, la app no sirve nada.
+      return new NextResponse(
+        "APP_PASSWORD no está configurada. Añádela en las variables de entorno de Vercel.",
+        { status: 503 }
+      );
+    }
+    return NextResponse.next(); // modo local sin contraseña
+  }
 
   if (PUBLIC_PATHS.has(pathname)) return NextResponse.next();
 
   // Cron de Vercel (sincronización diaria automática)
   const cronSecret = process.env.CRON_SECRET;
   const auth = req.headers.get("authorization");
-  if (pathname === "/api/sync" && cronSecret && auth === `Bearer ${cronSecret}`) {
+  if (
+    pathname === "/api/sync" &&
+    cronSecret &&
+    auth &&
+    (await digestEqual(auth, `Bearer ${cronSecret}`))
+  ) {
     return NextResponse.next();
   }
 

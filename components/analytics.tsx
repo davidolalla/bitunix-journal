@@ -39,7 +39,8 @@ const DIAS_LARGO = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sába
 const TZ = "Europe/Madrid";
 
 function pnlColor(pnl: number, maxAbs: number): string {
-  if (pnl === 0 || maxAbs === 0) return "var(--surface-2)";
+  // Día operado en break-even exacto: tinte neutro, distinto de "sin trades"
+  if (pnl === 0 || maxAbs === 0) return "rgba(138, 147, 165, 0.22)";
   const alpha = 0.2 + Math.min(Math.abs(pnl) / maxAbs, 1) * 0.6;
   return pnl > 0 ? `rgba(46, 204, 113, ${alpha})` : `rgba(231, 76, 60, ${alpha})`;
 }
@@ -49,6 +50,9 @@ function pnlColor(pnl: number, maxAbs: number): string {
 export function PnlCalendar({ byDay }: { byDay: { date: string; pnl: number; n: number }[] }) {
   const today = new Date().toLocaleDateString("sv-SE", { timeZone: TZ });
   const [ym, setYm] = useState({ y: Number(today.slice(0, 4)), m: Number(today.slice(5, 7)) - 1 });
+  const [selected, setSelected] = useState<{ day: number; pnl: number | null; n: number } | null>(
+    null
+  );
 
   const map = useMemo(() => new Map(byDay.map((d) => [d.date, d])), [byDay]);
   const monthPrefix = `${ym.y}-${String(ym.m + 1).padStart(2, "0")}`;
@@ -109,9 +113,12 @@ export function PnlCalendar({ byDay }: { byDay: { date: string; pnl: number; n: 
           c === null ? (
             <div key={i} />
           ) : (
-            <div
+            <button
               key={i}
-              className="aspect-square rounded-md flex flex-col items-center justify-center leading-none"
+              onClick={() => setSelected(selected?.day === c.day ? null : c)}
+              className={`aspect-square rounded-md flex flex-col items-center justify-center leading-none ${
+                selected?.day === c.day ? "ring-1 ring-accent" : ""
+              }`}
               style={{ background: c.pnl === null ? "var(--surface-2)" : pnlColor(c.pnl, maxAbs) }}
               title={
                 c.pnl === null
@@ -127,9 +134,22 @@ export function PnlCalendar({ byDay }: { byDay: { date: string; pnl: number; n: 
                     : `${c.pnl >= 0 ? "+" : ""}${Math.round(c.pnl)}`}
                 </span>
               )}
-            </div>
+            </button>
           )
         )}
+      </div>
+      <div className="mt-3 text-sm text-center min-h-5" aria-live="polite">
+        {selected &&
+          (selected.pnl === null ? (
+            <span className="text-muted">
+              {selected.day} de {MESES[ym.m].toLowerCase()}: sin trades
+            </span>
+          ) : (
+            <span className={selected.pnl >= 0 ? "text-win" : "text-loss"}>
+              {selected.day} de {MESES[ym.m].toLowerCase()}: {selected.pnl >= 0 ? "+" : ""}
+              {usd(selected.pnl)} · {selected.n} {selected.n === 1 ? "trade" : "trades"}
+            </span>
+          ))}
       </div>
     </div>
   );
@@ -295,7 +315,7 @@ export function TimePerf({ trades }: { trades: TradeLite[] }) {
         <ResponsiveContainer width="100%" height={200}>
           <ComposedChart data={rows} margin={{ top: 5, right: 4, left: 0, bottom: 0 }}>
             <CartesianGrid stroke={CHART.grid} strokeDasharray="3 3" vertical={false} />
-            <XAxis dataKey="label" {...CHART.axis} tickLine={false} axisLine={{ stroke: CHART.grid }} interval={0} angle={mode === "dia" ? -30 : 0} textAnchor={mode === "dia" ? "end" : "middle"} height={mode === "dia" ? 46 : 30} />
+            <XAxis dataKey="label" {...CHART.axis} tickLine={false} axisLine={{ stroke: CHART.grid }} interval={mode === "dia" ? 0 : "preserveStartEnd"} minTickGap={14} angle={mode === "dia" ? -30 : 0} textAnchor={mode === "dia" ? "end" : "middle"} height={mode === "dia" ? 46 : 30} />
             <YAxis yAxisId="l" {...CHART.axis} tickLine={false} axisLine={false} width={44} />
             <YAxis yAxisId="r" orientation="right" {...CHART.axis} tickLine={false} axisLine={false} width={32} domain={[0, 100]} tickFormatter={(v) => `${v}%`} />
             <Tooltip
@@ -403,8 +423,10 @@ export function FeesFunding({ trades }: { trades: TradeLite[] }) {
       const k = t.date.slice(0, 7);
       const e = map.get(k) ?? { bruto: 0, fees: 0, funding: 0 };
       e.bruto += t.realized_pnl ?? 0;
-      e.fees += Math.abs(t.fee ?? 0);
-      e.funding += Math.abs(t.funding ?? 0);
+      // Con signo: el funding es bidireccional (se paga O se cobra) y las fees
+      // podrían traer rebates. Convención Bitunix: coste = negativo.
+      e.fees += t.fee ?? 0;
+      e.funding += t.funding ?? 0;
       map.set(k, e);
     }
     return [...map.entries()]
@@ -415,7 +437,7 @@ export function FeesFunding({ trades }: { trades: TradeLite[] }) {
         Bruto: Number(e.bruto.toFixed(2)),
         Fees: Number(e.fees.toFixed(2)),
         Funding: Number(e.funding.toFixed(2)),
-        Neto: Number((e.bruto - e.fees - e.funding).toFixed(2)),
+        Neto: Number((e.bruto + e.fees + e.funding).toFixed(2)),
       }));
   }, [trades]);
 
@@ -477,18 +499,18 @@ export function WinLossDonut({
         <svg width="96" height="96" viewBox="0 0 90 90" aria-label={`Winrate ${winrate.toFixed(0)}%`}>
           <circle cx="45" cy="45" r={r} fill="none" stroke="var(--surface-2)" strokeWidth="10" />
           {total > 0 && (
-            <>
-              <circle
-                cx="45" cy="45" r={r} fill="none" stroke={CHART.red} strokeWidth="10"
-                strokeDasharray={`${c - winLen} ${winLen}`} strokeDashoffset={-winLen}
-                transform="rotate(-90 45 45)"
-              />
-              <circle
-                cx="45" cy="45" r={r} fill="none" stroke={CHART.green} strokeWidth="10"
-                strokeDasharray={`${winLen} ${c - winLen}`}
-                transform="rotate(-90 45 45)" strokeLinecap="round"
-              />
-            </>
+            <circle
+              cx="45" cy="45" r={r} fill="none" stroke={CHART.red} strokeWidth="10"
+              strokeDasharray={`${c - winLen} ${winLen}`} strokeDashoffset={-winLen}
+              transform="rotate(-90 45 45)"
+            />
+          )}
+          {wins > 0 && (
+            <circle
+              cx="45" cy="45" r={r} fill="none" stroke={CHART.green} strokeWidth="10"
+              strokeDasharray={`${winLen} ${c - winLen}`}
+              transform="rotate(-90 45 45)" strokeLinecap="round"
+            />
           )}
         </svg>
         <div className="absolute inset-0 flex items-center justify-center text-sm font-bold tabular-nums">

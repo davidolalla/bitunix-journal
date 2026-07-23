@@ -112,7 +112,29 @@ export default async function ComisionesPage() {
           <h2 className="text-xs font-semibold text-muted uppercase tracking-wide px-4 md:px-5 pt-4 md:pt-5 pb-3">
             Resumen mensual
           </h2>
-          <div className="overflow-x-auto">
+          <ul className="md:hidden divide-y divide-borderc/50">
+            {monthly.map((m) => (
+              <li key={m.month} className="flex items-center justify-between px-4 py-3">
+                <div>
+                  <div className="text-sm font-medium">
+                    {MESES[Number(m.month.slice(5, 7)) - 1]} {m.month.slice(0, 4)}
+                  </div>
+                  <div className="text-xs text-muted">{m.n} abonos</div>
+                </div>
+                <div className="text-right">
+                  <div className="text-sm font-semibold tabular-nums">{fmtUsd(m.usd)}</div>
+                  <div
+                    className={`text-xs tabular-nums ${
+                      m.change === null ? "text-muted" : m.change >= 0 ? "text-win" : "text-loss"
+                    }`}
+                  >
+                    {m.change === null ? "—" : `${m.change >= 0 ? "+" : ""}${fmtNum(m.change, 1)}% vs anterior`}
+                  </div>
+                </div>
+              </li>
+            ))}
+          </ul>
+          <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
                 <tr className="text-left text-xs text-muted border-y border-borderc">
