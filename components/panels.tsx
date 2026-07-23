@@ -133,11 +133,13 @@ export function CommissionsPanel({ data }: { data: { date: string; usd: number }
       filtered.map((d) => ({ date: d.date, value: d.usd })),
       group
     );
+    const out: { label: string; usd: number; acumulado: number }[] = [];
     let acc = 0;
-    return grouped.map((g) => {
+    for (const g of grouped) {
       acc += g.value;
-      return { label: labelFor(g.key, group), usd: g.value, acumulado: acc };
-    });
+      out.push({ label: labelFor(g.key, group), usd: g.value, acumulado: acc });
+    }
+    return out;
   }, [data, range, group]);
 
   return (
@@ -203,19 +205,27 @@ export function EquityPanel({
   const rows = useMemo(() => {
     const cutoff = cutoffFor(range);
     const filtered = cutoff ? data.filter((d) => d.date >= cutoff) : data;
+    const out: {
+      label: string;
+      Total: number;
+      Futuros: number;
+      Spot: number;
+      Drawdown: number;
+    }[] = [];
     let peak = -Infinity;
-    return filtered.map((d) => {
+    for (const d of filtered) {
       const total = d.total_usd ?? 0;
       if (total > peak) peak = total;
       const dd = peak > 0 ? -((peak - total) / peak) * 100 : 0;
-      return {
+      out.push({
         label: labelFor(d.date, "day"),
         Total: total,
         Futuros: d.futures_equity ?? 0,
         Spot: d.spot_value_usd ?? 0,
         Drawdown: Number(dd.toFixed(2)),
-      };
-    });
+      });
+    }
+    return out;
   }, [data, range]);
 
   return (

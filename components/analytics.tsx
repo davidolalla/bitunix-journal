@@ -141,13 +141,16 @@ export function CumulativePnl({ trades }: { trades: TradeLite[] }) {
   const [range, setRange] = useState<RangeKey>("all");
   const rows = useMemo(() => {
     const cutoff = cutoffFor(range);
+    const filtered = trades.filter(
+      (t) => t.realized_pnl !== null && (!cutoff || (t.date ?? "") >= cutoff)
+    );
+    const out: { i: number; acumulado: number }[] = [];
     let acc = 0;
-    return trades
-      .filter((t) => t.realized_pnl !== null && (!cutoff || (t.date ?? "") >= cutoff))
-      .map((t, i) => {
-        acc += t.realized_pnl!;
-        return { i: i + 1, acumulado: Number(acc.toFixed(2)) };
-      });
+    for (const t of filtered) {
+      acc += t.realized_pnl!;
+      out.push({ i: out.length + 1, acumulado: Number(acc.toFixed(2)) });
+    }
+    return out;
   }, [trades, range]);
 
   return (
