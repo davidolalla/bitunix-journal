@@ -1,5 +1,5 @@
 import crypto from "crypto";
-import db, { getSetting, setSetting } from "./db";
+import { run, batchRun, getSetting, setSetting, type Args } from "./db";
 import { logSync } from "./queries";
 import { localDay } from "./format";
 import { BitunixClient, futuresEquity, TaxRecord, HistoryPosition } from "./bitunix";
@@ -8,7 +8,8 @@ const STABLES = new Set(["USDT", "USDC", "USD"]);
 const COMMISSION_CODES = ["REFERRAL_COMMISSION", "REFERRAL_CASHBACK"];
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-// Evita dos sincronizaciones simultáneas (doble clic en el botón).
+// Evita dos sincronizaciones simultáneas dentro de la misma instancia
+// (doble clic en el botón, o botón + cron a la vez).
 let syncInFlight: Promise<{ ok: boolean; message: string }> | null = null;
 
 export function runSync() {
@@ -20,8 +21,8 @@ export function runSync() {
 }
 
 async function doSync() {
-  const apiKey = getSetting("api_key");
-  const secret = getSetting("api_secret");
+  const apiKey = await getSetting("api_key");
+  const secret = await getSetting("api_secret");
   if (!apiKey || !secret) {
     throw new Error("Faltan las claves API. Configúralas en Ajustes.");
   }
@@ -44,25 +45,26 @@ async function doSync() {
       else unpriced.push(b.coin);
     }
 
-    db.prepare(
+    await run(
       `INSERT INTO snapshots (date, ts, futures_equity, spot_value_usd, total_usd, raw)
        VALUES (?, ?, ?, ?, ?, ?)
        ON CONFLICT(date) DO UPDATE SET
          ts = excluded.ts, futures_equity = excluded.futures_equity,
          spot_value_usd = excluded.spot_value_usd, total_usd = excluded.total_usd,
-         raw = excluded.raw`
-    ).run(
-      localDay(),
-      Date.now(),
-      equity,
-      spotUsd,
-      equity + spotUsd,
-      JSON.stringify({
-        futures: fAccount,
-        spotCoins: spot.filter(
-          (b) => parseFloat(b.balance || "0") + parseFloat(b.balanceLocked || "0") > 0
-        ),
-      })
+         raw = excluded.raw`,
+      [
+        localDay(),
+        Date.now(),
+        equity,
+        spotUsd,
+        equity + spotUsd,
+        JSON.stringify({
+          futures: fAccount,
+          spotCoins: spot.filter(
+            (b) => parseFloat(b.balance || "0") + parseFloat(b.balanceLocked || "0") > 0
+          ),
+        }),
+      ]
     );
     summary.push(`Equity futuros: ${equity.toFixed(2)} USDT · Spot (stables): ${spotUsd.toFixed(2)} USD`);
     if (unpriced.length) summary.push(`Spot sin valorar en USD: ${unpriced.join(", ")}`);
@@ -88,7 +90,7 @@ async function doSync() {
 
   const ok = errors.length === 0;
   const msg = [...summary, ...errors.map((e) => `⚠ ${e}`)].join(" · ");
-  logSync(ok, msg);
+  await logSync(ok, msg);
   if (!ok && summary.length === 0) throw new Error(msg);
   return { ok, message: msg };
 }
@@ -97,9 +99,10 @@ async function syncCommissions(client: BitunixClient): Promise<number> {
   // Marca de agua: solo se avanza cuando una pasada completa termina sin errores.
   // Así, un fallo de red a mitad de paginación no deja huecos permanentes
   // (la siguiente pasada repite la ventana entera y el upsert deduplica por id).
-  const watermark = Number(getSetting("commissions_synced_until") ?? 0);
+  const watermark = Number((await getSetting("commissions_synced_until")) ?? 0);
   const now = Date.now();
-  const startMs = watermark > 0 ? Math.max(watermark - 3 * DAY_MS, now - 364 * DAY_MS) : now - 364 * DAY_MS;
+  const startMs =
+    watermark > 0 ? Math.max(watermark - 3 * DAY_MS, now - 364 * DAY_MS) : now - 364 * DAY_MS;
 
   const startTime = new Date(startMs).toISOString().replace(/\.\d{3}Z$/, "Z");
   const endTime = new Date(now).toISOString().replace(/\.\d{3}Z$/, "Z");
@@ -108,11 +111,6 @@ async function syncCommissions(client: BitunixClient): Promise<number> {
   let inserted = 0;
   // Ordinal por clave para desambiguar registros idénticos sin referenceId.
   const seen = new Map<string, number>();
-  const upsert = db.prepare(
-    `INSERT INTO commissions (id, date, ts, coin, amount, usd_value, type, raw)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-     ON CONFLICT(id) DO NOTHING`
-  );
 
   for (;;) {
     const res = await client.taxFilingPage({
@@ -122,17 +120,23 @@ async function syncCommissions(client: BitunixClient): Promise<number> {
       page,
       pageSize: 1000,
     });
+    const stmts: { sql: string; args: Args }[] = [];
     for (const r of res?.records ?? []) {
       const row = mapCommission(r, seen);
       if (!row) continue;
-      const info = upsert.run(row.id, row.date, row.ts, row.coin, row.amount, row.usd_value, row.type, row.raw);
-      inserted += info.changes;
+      stmts.push({
+        sql: `INSERT INTO commissions (id, date, ts, coin, amount, usd_value, type, raw)
+              VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+              ON CONFLICT(id) DO NOTHING`,
+        args: [row.id, row.date, row.ts, row.coin, row.amount, row.usd_value, row.type, row.raw],
+      });
     }
+    inserted += (await batchRun(stmts)).changes;
     if (page >= (res?.pages ?? 1)) break;
     page++;
   }
 
-  setSetting("commissions_synced_until", String(now));
+  await setSetting("commissions_synced_until", String(now));
   return inserted;
 }
 
@@ -174,26 +178,30 @@ async function syncTrades(client: BitunixClient): Promise<number> {
   // Se pagina SIEMPRE el histórico completo: el filtro startTime de la API es
   // por fecha de APERTURA, y una ventana incremental perdería posiciones
   // mantenidas abiertas más tiempo que el solape. El upsert por positionId
-  // hace la pasada idempotente (app local: ~1 petición por cada 100 posiciones).
-  const upsert = db.prepare(
-    `INSERT INTO trades (id, symbol, side, qty, entry_price, close_price, realized_pnl, fee, funding, leverage, open_time, close_time, date, raw)
-     VALUES (@id, @symbol, @side, @qty, @entry_price, @close_price, @realized_pnl, @fee, @funding, @leverage, @open_time, @close_time, @date, @raw)
-     ON CONFLICT(id) DO UPDATE SET
-       close_price = excluded.close_price, realized_pnl = excluded.realized_pnl,
-       fee = excluded.fee, funding = excluded.funding,
-       close_time = excluded.close_time, date = excluded.date, raw = excluded.raw
-     WHERE excluded.raw <> trades.raw`
-  );
-
+  // hace la pasada idempotente (app de un usuario: ~1 petición por cada 100 posiciones).
   let skip = 0;
   let count = 0;
   for (;;) {
     const res = await client.historyPositions({ skip, limit: 100 });
     const list = res?.positionList ?? [];
-    for (const p of list) {
-      const info = upsert.run(mapPosition(p));
-      count += info.changes;
-    }
+    const stmts = list.map((p) => {
+      const row = mapPosition(p);
+      return {
+        sql: `INSERT INTO trades (id, symbol, side, qty, entry_price, close_price, realized_pnl, fee, funding, leverage, open_time, close_time, date, raw)
+              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+              ON CONFLICT(id) DO UPDATE SET
+                close_price = excluded.close_price, realized_pnl = excluded.realized_pnl,
+                fee = excluded.fee, funding = excluded.funding,
+                close_time = excluded.close_time, date = excluded.date, raw = excluded.raw
+              WHERE excluded.raw <> trades.raw`,
+        args: [
+          row.id, row.symbol, row.side, row.qty, row.entry_price, row.close_price,
+          row.realized_pnl, row.fee, row.funding, row.leverage, row.open_time,
+          row.close_time, row.date, row.raw,
+        ] as Args,
+      };
+    });
+    count += (await batchRun(stmts)).changes;
     skip += list.length;
     const total = Number(res?.total ?? 0);
     if (list.length === 0 || skip >= total) break;

@@ -50,24 +50,24 @@ export default function NoteForm({ tradeId, count }: { tradeId: string; count: n
     <>
       <button
         onClick={() => setOpen(true)}
-        className="inline-flex items-center gap-1 text-muted hover:text-accent transition-colors"
+        className="inline-flex items-center gap-1 p-2 -m-1 rounded-lg text-muted hover:text-accent transition-colors"
         title="Añadir nota"
         aria-label={`Añadir nota al trade${count > 0 ? ` (${count} notas)` : ""}`}
       >
-        <MessageSquarePlus size={16} />
+        <MessageSquarePlus size={18} />
         {count > 0 && <span className="text-xs text-accent">{count}</span>}
       </button>
 
       {open && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60"
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60"
           onClick={() => setOpen(false)}
         >
           <div
             role="dialog"
             aria-modal="true"
             aria-label="Nota del trade"
-            className="w-full max-w-md rounded-xl border border-borderc bg-surface p-5 text-left"
+            className="w-full max-w-md rounded-t-2xl sm:rounded-xl border border-borderc bg-surface p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:pb-5 text-left max-h-[85vh] overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between mb-3">

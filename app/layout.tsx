@@ -27,6 +27,7 @@ export const viewport = {
   themeColor: "#0b0e14",
   width: "device-width",
   initialScale: 1,
+  viewportFit: "cover" as const,
 };
 
 export default function RootLayout({
@@ -42,7 +43,9 @@ export default function RootLayout({
       <body className="min-h-full">
         <div className="flex min-h-screen">
           <Nav />
-          <main className="flex-1 px-4 md:px-8 py-6 pt-28 md:pt-6 max-w-6xl min-w-0">
+          <main
+            className="flex-1 px-4 md:px-8 py-6 pt-[calc(3.5rem+env(safe-area-inset-top))] pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:pt-6 md:pb-6 max-w-6xl min-w-0"
+          >
             {children}
           </main>
         </div>

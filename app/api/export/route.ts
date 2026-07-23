@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import db from "@/lib/db";
+import { query } from "@/lib/db";
 
 function toCsv(rows: Record<string, unknown>[], columns: string[]): string {
   const escape = (v: unknown) => {
@@ -20,18 +20,16 @@ export async function GET(req: Request) {
   let csv: string;
   let filename: string;
   if (tipo === "comisiones") {
-    const rows = db
-      .prepare(`SELECT date, ts, coin, amount, usd_value, type FROM commissions ORDER BY ts ASC`)
-      .all() as Record<string, unknown>[];
+    const rows = await query<Record<string, unknown>>(
+      `SELECT date, ts, coin, amount, usd_value, type FROM commissions ORDER BY ts ASC`
+    );
     csv = toCsv(rows, ["date", "ts", "coin", "amount", "usd_value", "type"]);
     filename = "comisiones-bitunix.csv";
   } else if (tipo === "trades") {
-    const rows = db
-      .prepare(
-        `SELECT date, symbol, side, qty, entry_price, close_price, realized_pnl, fee, funding, leverage, open_time, close_time
-         FROM trades ORDER BY close_time ASC`
-      )
-      .all() as Record<string, unknown>[];
+    const rows = await query<Record<string, unknown>>(
+      `SELECT date, symbol, side, qty, entry_price, close_price, realized_pnl, fee, funding, leverage, open_time, close_time
+       FROM trades ORDER BY close_time ASC`
+    );
     csv = toCsv(rows, [
       "date", "symbol", "side", "qty", "entry_price", "close_price",
       "realized_pnl", "fee", "funding", "leverage", "open_time", "close_time",

@@ -3,12 +3,17 @@ import { getSetting, setSetting } from "@/lib/db";
 import { lastSync } from "@/lib/queries";
 
 export async function GET() {
-  const apiKey = getSetting("api_key");
+  const [apiKey, apiSecret, monthlyGoal, sync] = await Promise.all([
+    getSetting("api_key"),
+    getSetting("api_secret"),
+    getSetting("monthly_goal"),
+    lastSync(),
+  ]);
   return NextResponse.json({
-    hasKeys: Boolean(apiKey && getSetting("api_secret")),
+    hasKeys: Boolean(apiKey && apiSecret),
     apiKeyMasked: apiKey ? apiKey.slice(0, 4) + "····" + apiKey.slice(-4) : null,
-    monthlyGoal: Number(getSetting("monthly_goal") ?? 0) || null,
-    lastSync: lastSync() ?? null,
+    monthlyGoal: Number(monthlyGoal ?? 0) || null,
+    lastSync: sync ?? null,
   });
 }
 
@@ -25,13 +30,13 @@ export async function POST(req: Request) {
     if (!body.apiKey?.trim() || !body.apiSecret?.trim()) {
       return NextResponse.json({ ok: false, message: "Faltan la clave o el secreto" }, { status: 400 });
     }
-    setSetting("api_key", body.apiKey.trim());
-    setSetting("api_secret", body.apiSecret.trim());
+    await setSetting("api_key", body.apiKey.trim());
+    await setSetting("api_secret", body.apiSecret.trim());
   }
 
   if (body.monthlyGoal !== undefined) {
     const goal = Number(body.monthlyGoal);
-    setSetting("monthly_goal", Number.isFinite(goal) && goal > 0 ? String(goal) : "");
+    await setSetting("monthly_goal", Number.isFinite(goal) && goal > 0 ? String(goal) : "");
   }
 
   return NextResponse.json({ ok: true });

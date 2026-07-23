@@ -3,11 +3,13 @@ export default function StatCard({
   value,
   sub,
   tone,
+  big,
 }: {
   label: string;
   value: string;
   sub?: string;
   tone?: "win" | "loss" | "accent";
+  big?: boolean;
 }) {
   const toneClass =
     tone === "win"
@@ -19,9 +21,15 @@ export default function StatCard({
       : "text-foreground";
   return (
     <div className="rounded-xl border border-borderc bg-surface p-4">
-      <div className="text-xs text-muted uppercase tracking-wide">{label}</div>
-      <div className={`mt-1 text-2xl font-bold tabular-nums ${toneClass}`}>{value}</div>
-      {sub && <div className="mt-1 text-xs text-muted">{sub}</div>}
+      <div className="text-[11px] md:text-xs text-muted uppercase tracking-wide">{label}</div>
+      <div
+        className={`mt-1 font-bold tabular-nums whitespace-nowrap leading-tight ${toneClass} ${
+          big ? "text-2xl md:text-3xl" : "text-lg md:text-2xl"
+        }`}
+      >
+        {value}
+      </div>
+      {sub && <div className="mt-1 text-[11px] md:text-xs text-muted leading-snug">{sub}</div>}
     </div>
   );
 }
