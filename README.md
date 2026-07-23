@@ -1,36 +1,38 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Bitunix Journal
 
-## Getting Started
+Trading journal personal + seguimiento de comisiones de partner de Bitunix. 100% local: tus claves API y todos los datos viven solo en tu ordenador (`data/journal.db`).
 
-First, run the development server:
+## Arrancar
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm run dev        # desarrollo → http://localhost:3400
+npm run lan        # producción accesible desde el móvil/iPad → http://192.168.1.13:3400
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+(`npm run lan` compila y arranca; usa la IP local de tu Mac, que puedes comprobar con `ipconfig getifaddr en0`.)
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Primer uso
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+1. En Bitunix: perfil → **API Management** → crea una API key **solo lectura** (la lista de IPs puede quedar vacía).
+2. Abre la app → **Ajustes** → pega API Key y Secret → Guardar.
+3. Pulsa **Sincronizar** en el Dashboard. Se descargan:
+   - Equity de futuros y balances spot (snapshot diario → curva de evolución de la cuenta).
+   - Abonos de comisiones de referidos (`REFERRAL_COMMISSION` / `REFERRAL_CASHBACK`, hasta 365 días atrás la primera vez).
+   - Historial de posiciones cerradas de futuros (PnL, fees, funding, leverage).
 
-## Learn More
+Sincroniza una vez al día (o cuando quieras): cada sync guarda el snapshot del día y añade solo lo nuevo.
 
-To learn more about Next.js, take a look at the following resources:
+## Usarlo desde iPhone / iPad
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+1. Con `npm run lan` corriendo en el Mac, abre **Safari** en el móvil (misma WiFi) → `http://192.168.1.13:3400`.
+2. Botón compartir → **Añadir a pantalla de inicio**. Se instala como app privada a pantalla completa, con su icono.
+3. Para acceder fuera de casa: instala [Tailscale](https://tailscale.com) (gratis) en el Mac y en el iPhone con la misma cuenta, y usa la IP de Tailscale del Mac en lugar de la local. Nada queda expuesto a internet.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+> El Mac tiene que estar encendido con el servidor corriendo para que el móvil pueda ver la app.
 
-## Deploy on Vercel
+## Estructura
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- `lib/bitunix.ts` — cliente de la API firmada de Bitunix (doble SHA-256).
+- `lib/sync.ts` — lógica de sincronización (snapshot, comisiones, trades).
+- `lib/db.ts` / `lib/queries.ts` — SQLite local (better-sqlite3) y consultas.
+- `app/` — Dashboard, Comisiones, Trades (journal con notas), Ajustes.
